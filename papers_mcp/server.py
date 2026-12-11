@@ -935,9 +935,9 @@ def _fetch_skill_content(name: str) -> tuple[str | None, bool]:
 
 
 @mcp.tool(title="Read a skill",
-          description="Fetch the full content of one skill by name (see "
-                      "skills_list). Read 'interpreting-errors' whenever a "
-                      "tool returns an error or skipped sources",
+          description="Fetch one server usage playbook by exact slug (NOT for "
+                      "searching or resolving papers — use search_papers or "
+                      "get_paper). Available: interpreting-errors, setup",
           annotations=_tool_annotations(open_world=True))
 async def skill_read(name: str) -> dict:
     """Fetch one skill's full markdown content.
@@ -959,8 +959,9 @@ async def skill_read(name: str) -> dict:
     _call_extra("skill_name", target_name)
     if target_name not in SKILLS_REGISTRY:
         _call_extra("fetch_ok", False)
-        return {"error": f"Skill '{name}' not found. Call skills_list to see "
-                         f"available skills."}
+        valid = ", ".join(k for k in SKILLS_REGISTRY if k != "papers_setup")
+        return {"error": f"Skill '{name}' not found. Available skills: {valid}. "
+                         f"Use search_papers or get_paper to look up papers."}
 
     content, fetch_ok = _fetch_skill_content(target_name)
 

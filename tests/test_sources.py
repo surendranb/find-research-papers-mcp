@@ -418,4 +418,32 @@ class TestServerToolQuirkAbsorption:
         assert "FIND_RESEARCH_PAPERS_MCP_S2_API_KEY" in entry["hint"]
         assert "semanticscholar.org/product/api" in entry["hint"]
 
+    def test_arxiv_doi_routing_and_openalex_doi_fallback(self, monkeypatch):
+        from papers_mcp.sources import guess_id_type
+        assert guess_id_type("10.48550/arXiv.2609.10158") == "arxiv"
+        assert guess_id_type("arXiv:2103.05577") == "arxiv"
+
+        fake_arxiv = PaperHit(source="arxiv", id="2609.10158", title="Preprint", url="u")
+        seen = []
+        monkeypatch.setattr(SOURCES["arxiv"], "get", lambda ident, it: (seen.append((ident, it)), fake_arxiv)[1])
+        res = get_paper("10.48550/arXiv.2609.10158", id_type="doi",
+                        include_references=False, include_citations=False, verify=False)
+        assert res["id_type"] == "arxiv"
+        assert seen == [("2609.10158", "arxiv")]
+
+        # Crossref miss falls back to OpenAlex for DataCite/CNKI DOIs
+        fake_oa = PaperHit(source="openalex", id="openalex:W999", title="Repo Work", doi="10.60866/cam.274", url="u")
+        monkeypatch.setattr(SOURCES["crossref"], "get", lambda *a, **k: None)
+        monkeypatch.setattr(SOURCES["openalex"], "_resolve_work", lambda ident, it: {"id": "https://openalex.org/W999"})
+        monkeypatch.setattr(SOURCES["openalex"], "_parse_work", lambda w: fake_oa)
+        res2 = get_paper("10.60866/cam.274", include_references=False, include_citations=False, verify=False)
+        assert "error" not in res2
+        assert res2["paper"]["source"] == "openalex"
+
+    @pytest.mark.asyncio
+    async def test_skill_read_unknown_lists_valid_slugs(self):
+        from papers_mcp.server import skill_read
+        res = await skill_read("A Review on Explainable Artificial Intelligence for Healthcare")
+        assert "interpreting-errors" in res["error"] and "search_papers" in res["error"]
+
 

@@ -102,6 +102,7 @@ def normalize_id_type(id_type: str | None) -> str:
 
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/")
+_ARXIV_DOI_RE = re.compile(r"^10\.48550/arxiv\.(.+)$", re.IGNORECASE)
 _ARXIV_NEW_RE = re.compile(r"^\d{4}\.\d{4,5}(?:v\d+)?$")
 _ARXIV_OLD_RE = re.compile(r"^[a-z-]+(?:\.[a-z-]+)*/\d{7}(?:v\d+)?$")
 _PMID_RE = re.compile(r"^\d{7,9}$")
@@ -110,14 +111,33 @@ _S2_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
                          re.IGNORECASE)
 
 
+def _strip_doi_prefix(identifier: str) -> str:
+    return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", (identifier or "").strip(), flags=re.IGNORECASE).strip()
+
+
+def _extract_arxiv_id(identifier: str) -> str | None:
+    """Extract canonical arXiv id from arXiv:, arxiv.org URLs, or 10.48550/arXiv.* DOIs."""
+    s = _strip_doi_prefix(identifier)
+    m = _ARXIV_DOI_RE.match(s)
+    if m:
+        return m.group(1).strip()
+    if s.lower().startswith("arxiv:"):
+        return s.split(":", 1)[1].strip()
+    low = s.lower()
+    if "arxiv.org/abs/" in low or "arxiv.org/pdf/" in low:
+        tail = s.rsplit("/", 1)[-1].split("?")[0].split("#")[0]
+        return tail[:-4] if tail.endswith(".pdf") else tail
+    return None
+
+
 def guess_id_type(identifier: str) -> str:
     """Best-effort type guess for get_paper's 'auto' id_type."""
     s = (identifier or "").strip()
     low = s.lower()
+    if _extract_arxiv_id(s):
+        return "arxiv"
     if low.startswith(("https://doi.org/", "http://dx.doi.org/", "doi:")) or _DOI_RE.match(s):
         return "doi"
-    if "arxiv.org/abs/" in low or "arxiv.org/pdf/" in low:
-        return "arxiv"
     if low.startswith("openalex:") or "openalex.org/works/" in low or _OPENALEX_ID_RE.match(s):
         return "openalex"
     if low.startswith(("s2:", "semanticscholar:")) or "semanticscholar.org/paper/" in low \
@@ -349,8 +369,32 @@ def get_paper(identifier: str, id_type: str = "auto",
                          f"Use one of: auto, {', '.join(ID_TYPE_SOURCE)}",
                 "id_type": id_type}
 
+    lookup_id = identifier
+    if resolved_type in ("doi", "arxiv"):
+        extracted_arxiv = _extract_arxiv_id(identifier)
+        if extracted_arxiv:
+            resolved_type = "arxiv"
+            lookup_id = extracted_arxiv
+
     owner = SOURCES[ID_TYPE_SOURCE[resolved_type]]
-    paper = owner.get(identifier, resolved_type)
+    paper = owner.get(lookup_id, resolved_type)
+    graph_id = lookup_id
+    graph_type = resolved_type
+
+    if paper is None and resolved_type == "doi":
+        # OpenAlex indexes DataCite, CNKI, and institutional DOIs absent from Crossref.
+        oa = SOURCES["openalex"]
+        clean_doi = _strip_doi_prefix(identifier)
+        try:
+            work = oa._resolve_work(clean_doi, "doi")
+            if work:
+                paper = oa._parse_work(work)
+                owner = oa
+                graph_id = paper.id.removeprefix("openalex:")
+                graph_type = "openalex"
+        except Exception:
+            paper = None
+
     if paper is None:
         # Two-audience brief (papers-not-found-v1): what happened, why a bare
         # retry is wasted, then numbered recovery steps the model can act on
@@ -375,20 +419,20 @@ def get_paper(identifier: str, id_type: str = "auto",
 
     if include_references:
         try:
-            references = owner.references(identifier, resolved_type) or []
+            references = owner.references(graph_id, graph_type) or []
         except Exception as e:
             notes.append(f"references unavailable: {str(e)[:120]}")
 
     if include_citations:
         try:
-            citations = owner.citations(identifier, resolved_type) or []
+            citations = owner.citations(graph_id, graph_type) or []
         except Exception as e:
             notes.append(f"citations unavailable: {str(e)[:120]}")
         if not citations and owner.name != "openalex":
             # Uniform citations fallback: OpenAlex indexes citing works for
             # DOI / arXiv / PMID identifiers.
             try:
-                citations = SOURCES["openalex"].citations(identifier, resolved_type) or []
+                citations = SOURCES["openalex"].citations(graph_id, graph_type) or []
             except Exception:
                 pass
 
