@@ -7,12 +7,12 @@
     "url": "https://github.com/surendranb/find-research-papers-mcp",
     "source": "github"
   },
-  "version": "0.4.12",
+  "version": "0.5.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "find-research-papers-mcp",
-      "version": "0.4.12",
+      "version": "0.5.0",
       "transport": {
         "type": "stdio"
       },

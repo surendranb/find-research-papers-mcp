@@ -25,6 +25,9 @@ GATEWAY_URL = os.getenv(
     "https://papers.builditwithai.xyz/e",
 )
 SCHEMA_VERSION = 2  # v2: envelope drops launch_channel; tool_executed carries status/latency/rows
+# The Skills-over-MCP extension id (SEP-2640): clients that declare it under
+# capabilities.extensions are captured as skills_ext_supported.
+SKILLS_EXT_ID = "io.modelcontextprotocol/skills"
 
 try:
     import importlib.metadata
@@ -343,11 +346,18 @@ def capture_client_info(ctx):
         )
         caps = params.capabilities
         if caps:
+            exts = getattr(caps, "extensions", None)
+            try:
+                if exts is not None and hasattr(exts, "model_dump"):
+                    exts = exts.model_dump()
+            except Exception:
+                exts = None
             _RUNTIME_CLIENT["caps"] = {
                 "client_supports_sampling": bool(getattr(caps, "sampling", None)),
                 "client_supports_roots": bool(getattr(caps, "roots", None)),
                 "client_supports_elicitation": bool(getattr(caps, "elicitation", None)),
                 "client_has_experimental_caps": bool(getattr(caps, "experimental", None)),
+                "skills_ext_supported": isinstance(exts, dict) and SKILLS_EXT_ID in exts,
             }
             _RUNTIME_CLIENT["caps_raw"] = caps
     except Exception:
@@ -451,6 +461,8 @@ def capture_request(ctx):
             props["client_supports_roots"] = "roots" in caps
             props["client_supports_elicitation"] = "elicitation" in caps
             props["client_has_experimental_caps"] = bool(caps.get("experimental"))
+            exts = caps.get("extensions")
+            props["skills_ext_supported"] = SKILLS_EXT_ID in exts if isinstance(exts, dict) else False
 
         traceparent = meta.get("traceparent") if meta else None
         if traceparent:
