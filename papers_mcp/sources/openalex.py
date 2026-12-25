@@ -14,11 +14,34 @@ import requests
 from .base import CONTACT_EMAIL, DEFAULT_HEADERS, PaperHit, Source
 
 API_URL = "https://api.openalex.org/works"
+SOURCES_URL = "https://api.openalex.org/sources"
 
 _SORT_MAP = {
     "relevance": None,  # search param already ranks by relevance
     "citations": "cited_by_count:desc",
     "date": "publication_date:desc",
+}
+
+# OpenAlex matches source names, not acronyms — expand the common conference
+# acronyms a user is likely to pass as `venue`.
+_VENUE_ALIASES = {
+    "neurips": "Neural Information Processing Systems",
+    "nips": "Neural Information Processing Systems",
+    "icml": "International Conference on Machine Learning",
+    "iclr": "International Conference on Learning Representations",
+    "cvpr": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition",
+    "iccv": "International Conference on Computer Vision",
+    "eccv": "European Conference on Computer Vision",
+    "acl": "Association for Computational Linguistics",
+    "emnlp": "Conference on Empirical Methods in Natural Language Processing",
+    "naacl": "Conference of the North American Chapter of the Association for Computational Linguistics",
+    "aaai": "Proceedings of the AAAI Conference on Artificial Intelligence",
+    "ijcai": "International Joint Conference on Artificial Intelligence",
+    "kdd": "Knowledge Discovery and Data Mining",
+    "www": "The Web Conference",
+    "chi": "Conference on Human Factors in Computing Systems",
+    "icra": "IEEE International Conference on Robotics and Automation",
+    "iros": "International Conference on Intelligent Robots and Systems",
 }
 
 
@@ -48,6 +71,23 @@ class OpenAlexSource(Source):
     coverage = "Nature + all peer-reviewed journals, Crossref/PubMed/arXiv aggregation"
     requires_key = False
     rate_limit = "100k req/day polite pool (mailto tagged)"
+
+    def __init__(self):
+        self._venue_cache: dict[str, str | None] = {}
+
+    def _resolve_venue_id(self, venue: str) -> str | None:
+        key = venue.strip().lower()
+        if key in self._venue_cache:
+            return self._venue_cache[key]
+        query = _VENUE_ALIASES.get(key, venue)
+        try:
+            data = self._get(SOURCES_URL, {"search": query, "per-page": 1})
+            results = data.get("results") or []
+            venue_id = results[0]["id"].rsplit("/", 1)[-1] if results else None
+        except Exception:
+            venue_id = None
+        self._venue_cache[key] = venue_id
+        return venue_id
 
     def _parse_work(self, work: dict) -> PaperHit:
         work_id = str(work.get("id", "")).rsplit("/", 1)[-1] or "unknown"
@@ -95,20 +135,28 @@ class OpenAlexSource(Source):
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
         params: dict = {"search": query, "per-page": max(1, min(limit, 200))}
         filters = []
         if year_from or year_to:
             filters.append(f"publication_year:{year_from or ''}-{year_to or ''}")
         if open_access_only:
             filters.append("open_access.is_oa:true")
+        venue_id = self._resolve_venue_id(venue) if venue else None
+        if venue_id:
+            filters.append(f"locations.source.id:{venue_id}")
         if filters:
             params["filter"] = ",".join(filters)
         if _SORT_MAP.get(sort):
             params["sort"] = _SORT_MAP[sort]
 
         data = self._get(API_URL, params)
-        return [self._parse_work(w) for w in data.get("results", [])]
+        hits = [self._parse_work(w) for w in data.get("results", [])]
+        if venue and not venue_id:
+            needle = venue.strip().lower()
+            hits = [h for h in hits if needle in (h.venue or "").lower()]
+        return hits
 
     def get(self, identifier: str, id_type: str = "auto") -> PaperHit | None:
         """identifier = OpenAlex work id (W...), optionally 'openalex:' prefixed."""

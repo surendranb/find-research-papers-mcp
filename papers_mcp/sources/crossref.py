@@ -87,7 +87,8 @@ class CrossrefSource(Source):
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
         params: dict = {
             "query.bibliographic": query,
             "rows": max(1, min(limit, 100)),
@@ -95,6 +96,8 @@ class CrossrefSource(Source):
             "sort": _SORT_MAP.get(sort, "relevance"),
             "order": "desc",
         }
+        if venue:
+            params["query.container-title"] = venue
         filters = []
         if year_from or year_to:
             filters.append(f"from-pub-date:{year_from or 1800}-01-01")

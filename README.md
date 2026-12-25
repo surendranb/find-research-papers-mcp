@@ -1,7 +1,7 @@
 <!-- mcp-name: io.github.surendranb/find-research-papers-mcp -->
 # Scientific Research Papers MCP Server 📄
 
-> **Scientific literature grounding MCP server for AI agents: unified search across 250M+ scholarly papers on arXiv, PubMed, OpenAlex, CrossRef, and Semantic Scholar.**
+> **Scientific literature grounding MCP server for AI agents: unified search across 250M+ scholarly papers on arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ and DataCite.**
 
 [![CI](https://github.com/surendranb/papers-mcp/actions/workflows/package-checks.yml/badge.svg)](https://github.com/surendranb/papers-mcp/actions)
 [![PyPI version](https://img.shields.io/pypi/v/find-research-papers-mcp.svg?style=flat-square&color=blue)](https://pypi.org/project/find-research-papers-mcp/)
@@ -77,12 +77,12 @@ claude mcp add papers -- uvx find-research-papers-mcp
 
 | Tool Name | Parameters | Description | Return Type |
 |---|---|---|---|
-| `search_papers` | `query` (string), `sources` (list), `limit` (int) | Unified multi-index search across arXiv, PubMed, OpenAlex, CrossRef, Semantic Scholar. | `JSON / Markdown` |
+| `search_papers` | `query` (string), `sources` (list), `limit` (int), `venue` (string) | Unified multi-index search across arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ, DataCite — all keyless. `venue="NeurIPS"` restricts to a conference or journal. | `JSON / Markdown` |
 | `get_paper` | `doi` (string) or `id` (string) | Retrieves paper metadata, abstract, authors, publication date, and open-access PDF link. | `JSON` |
 | `get_references` | `doi` (string) | Fetches complete bibliography and referenced papers via CrossRef. | `JSON` |
 | `get_citations` | `doi` (string) | Fetches citing papers and citation graph via OpenAlex. | `JSON` |
 | `verify_paper` | `doi` (string) | HEAD-checks landing page accessibility and cross-checks retraction databases. | `JSON` |
-| `list_sources` | *(none)* | Returns live status and latency metrics for all 5 scholarly indexes. | `JSON` |
+| `list_sources` | *(none)* | Returns coverage, key requirements and rate limits for all 10 scholarly indexes. | `JSON` |
 | `skill_read` | `name` (string) | Reads a server playbook by exact id (not a paper search — never pass paper titles). | `JSON` |
 | `skills_list` | *(none)* | Lists available playbook ids and one-line descriptions. | `JSON` |
 
@@ -97,7 +97,22 @@ The server declares the Skills extension (SEP-2640) alongside `resources`. Clien
 
 `skills_list` and `skill_read` stay available and unchanged for clients that do not support the extension.
 
-**Included skills:** `citation-verification` (resolve a DOI/arXiv/PMID/title and confirm authors, year and venue before citing), `literature-search` (pick sources, build queries, page limits, search → fetch), `setup`, `interpreting-errors`.
+**Included skills:** `citation-verification` (resolve a DOI/arXiv/PMID/title and confirm authors, year and venue before citing), `literature-search` (pick sources — arXiv, PubMed, Europe PMC, OpenAlex, Crossref, DBLP, DOAJ and more — build queries, page limits, search → fetch), `setup`, `interpreting-errors`.
+
+### Sources (all keyless)
+
+| Source | Coverage | Notes |
+|---|---|---|
+| `arxiv` | CS/physics/math/stats preprints | Atom API; newest first |
+| `pubmed` | MEDLINE biomedical citations | PMC full-text links |
+| `europepmc` | 40M+ life-science records + preprints | citation counts, PMC full text, superset of PubMed |
+| `biorxiv` | bioRxiv + medRxiv preprints | direct DOI metadata; keyword search via Europe PMC `SRC:PPR` |
+| `openalex` | ~250M works, all disciplines | citation counts, OA links, venue filter with acronym expansion |
+| `crossref` | DOI registry for journals & proceedings | version-of-record metadata, reference lists |
+| `dblp` | CS conference proceedings (NeurIPS, ICML, ICLR, CVPR, ACL) | metadata only; bot-check passed automatically |
+| `doaj` | DOAJ-vetted open-access journals | open-access articles only |
+| `datacite` | datasets, software, repository DOIs | Zenodo, Dryad, Figshare, ... |
+| `semanticscholar` | ~220M papers, citation graph | optional free key raises rate limit |
 
 ---
 

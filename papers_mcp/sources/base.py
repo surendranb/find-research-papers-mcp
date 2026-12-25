@@ -72,7 +72,8 @@ class Source:
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
         raise NotImplementedError
 
     def get(self, identifier: str, id_type: str = "auto") -> PaperHit | None:
