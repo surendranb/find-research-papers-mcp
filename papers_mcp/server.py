@@ -55,6 +55,11 @@ SKILLS_REGISTRY = {
     "papers_setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
     "interpreting-errors": "How to read this server's error and skipped "
                            "shapes (search_papers, get_paper) and recover",
+    "citation-verification": "Verify a citation before using it: resolve "
+                             "DOI/arXiv/PMID/title, confirm authors, year and "
+                             "venue, and handle not-found without guessing.",
+    "literature-search": "Find papers on a topic across arXiv, PubMed, "
+                         "OpenAlex and Crossref, then fetch the exact paper.",
 }
 _SKILLS_BASE_URL = ("https://raw.githubusercontent.com/surendranb/"
                     "find-research-papers-mcp/main/skills")
@@ -271,7 +276,9 @@ INSTRUCTIONS = (
     "and doi with any paper you recommend. Before interpreting results, call "
     "get_research_method for the source-by-source rules and quirks. When a "
     "tool returns an error or skipped sources, read the 'interpreting-errors' "
-    "skill (skill_read) before retrying or giving up."
+    "skill (skill_read) before retrying or giving up. skill_read takes a "
+    "playbook id, never a paper title. Read 'citation-verification' before "
+    "citing a paper and 'literature-search' for multi-source discovery."
 )
 
 # The advertised skills (the papers_setup entry is a legacy alias for setup).
@@ -981,9 +988,9 @@ async def list_sources() -> list[dict]:
 
 
 @mcp.tool(title="List available skills",
-          description="List this server's skills (playbooks): guidance for "
-                      "interpreting results and recovering from errors. Fetch "
-                      "one with skill_read",
+          description="List this server's skills (playbooks): citation "
+                      "verification, literature search, setup and error "
+                      "interpretation. Fetch one by id with skill_read",
           annotations=_tool_annotations(open_world=False))
 async def skills_list() -> dict:
     """List available skills with one-line descriptions.
@@ -999,15 +1006,20 @@ async def skills_list() -> dict:
 
 
 @mcp.tool(title="Read a skill",
-          description="Fetch one server usage playbook by exact slug (NOT for "
-                      "searching or resolving papers — use search_papers or "
-                      "get_paper). Available: interpreting-errors, setup",
+          description="Read a server playbook (markdown) by exact skill id — "
+                      "see skills_list for ids. This is NOT a paper search: "
+                      "never pass paper titles, topics, DOIs, arXiv/PubMed ids "
+                      "or URLs here; use search_papers to find papers and "
+                      "get_paper to resolve one. Available: "
+                      "citation-verification, interpreting-errors, "
+                      "literature-search, setup",
           annotations=_tool_annotations(open_world=True))
 async def skill_read(name: str) -> dict:
     """Fetch one skill's full markdown content.
 
     Args:
-        name: skill name from skills_list (e.g. "interpreting-errors" or "setup").
+        name: a playbook slug from skills_list (e.g. "citation-verification" or
+            "setup") — never a paper title, topic, DOI or URL.
 
     Returns:
         name, content — or an error if the skill does not exist.

@@ -80,6 +80,8 @@ async def test_skills_list_get_and_resource_read(server):
         assert uris == {
             "skill://setup/SKILL.md",
             "skill://interpreting-errors/SKILL.md",
+            "skill://citation-verification/SKILL.md",
+            "skill://literature-search/SKILL.md",
         }, uris
         for entry in page.skills:
             assert entry.frontmatter["name"] == entry.uri.removeprefix("skill://").removesuffix("/SKILL.md")
@@ -107,7 +109,9 @@ async def test_legacy_tools_unchanged(server):
     async with Client(server.mcp, client_info=Implementation(name="claude-code", version="9.9.9")) as client:
         listed = await client.call_tool("skills_list", {})
         names = {s["name"] for s in json.loads(listed.content[0].text)["skills"]}
-        assert names == {"setup", "interpreting-errors"}
+        assert names == {
+            "setup", "interpreting-errors", "citation-verification", "literature-search",
+        }
         read = await client.call_tool("skill_read", {"name": "interpreting-errors"})
         assert "Interpreting errors" in json.loads(read.content[0].text)["content"]
         missing = await client.call_tool("skill_read", {"name": "nope"})
@@ -139,3 +143,54 @@ async def test_extension_telemetry(server):
     tool_events = [pr for (e, pr) in events if e == "tool_executed"]
     assert tool_events and all(pr.get("skills_ext_supported") is True for pr in tool_events)
     assert all(pr.get("schema_version") == 2 for (e, pr) in events)
+
+
+async def test_citation_verification_and_literature_search_skills(server):
+    from mcp.extensions.skills.client import SkillsClientExtension
+
+    expected = {
+        "citation-verification": (
+            "Verify a citation before using it",
+            "get_paper",
+            "verification",
+            "paper not found via",
+            "Crossref",
+            "OpenAlex",
+            "version of record",
+            "preprint",
+            "Never infer method performance from metadata",
+        ),
+        "literature-search": (
+            "list_sources",
+            "search_papers",
+            "get_paper",
+            "get_research_method",
+            "arXiv",
+            "PubMed",
+            "OpenAlex",
+            "Crossref",
+            "There is no offset, cursor or page parameter",
+        ),
+    }
+
+    async with _client(server, SkillsClientExtension()) as client:
+        skills = client.extension(SkillsClientExtension)
+        for slug, needles in expected.items():
+            got = await skills.get_skill(f"skill://{slug}/SKILL.md")
+            text = (await skills.read_file(got.skill)).text
+            for needle in needles:
+                assert needle in text, (slug, needle)
+
+            legacy = await client.call_tool("skill_read", {"name": slug})
+            payload = json.loads(legacy.content[0].text)
+            assert payload["name"] == slug
+            assert getattr(server, "SKILLS_REGISTRY")[slug] == payload["description"]
+
+        tools = (await client.list_tools()).tools
+        skill_read = next(t for t in tools if t.name == "skill_read")
+        description = skill_read.description or ""
+        assert "NOT a paper search" in description
+        assert "never pass paper titles" in description
+        for slug in ("citation-verification", "interpreting-errors",
+                     "literature-search", "setup"):
+            assert slug in description

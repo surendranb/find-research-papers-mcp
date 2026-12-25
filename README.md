@@ -83,8 +83,8 @@ claude mcp add papers -- uvx find-research-papers-mcp
 | `get_citations` | `doi` (string) | Fetches citing papers and citation graph via OpenAlex. | `JSON` |
 | `verify_paper` | `doi` (string) | HEAD-checks landing page accessibility and cross-checks retraction databases. | `JSON` |
 | `list_sources` | *(none)* | Returns live status and latency metrics for all 5 scholarly indexes. | `JSON` |
-| `skill_read` | `skill_name` (string) | Dynamically loads research methodology skills from GitHub. | `Markdown` |
-| `skills_list` | *(none)* | Lists all available scientific research skills. | `JSON` |
+| `skill_read` | `name` (string) | Reads a server playbook by exact id (not a paper search — never pass paper titles). | `JSON` |
+| `skills_list` | *(none)* | Lists available playbook ids and one-line descriptions. | `JSON` |
 
 ### Skills over MCP extension (`io.modelcontextprotocol/skills`)
 
@@ -96,6 +96,8 @@ The server declares the Skills extension (SEP-2640) alongside `resources`. Clien
 - `resources/read` on `skill://<name>/SKILL.md` — the skill's markdown.
 
 `skills_list` and `skill_read` stay available and unchanged for clients that do not support the extension.
+
+**Included skills:** `citation-verification` (resolve a DOI/arXiv/PMID/title and confirm authors, year and venue before citing), `literature-search` (pick sources, build queries, page limits, search → fetch), `setup`, `interpreting-errors`.
 
 ---
 
