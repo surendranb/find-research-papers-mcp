@@ -104,8 +104,11 @@ class SemanticScholarSource(Source):
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
         params: dict = {"query": query, "limit": max(1, min(limit, 100)), "fields": _FIELDS}
+        if venue:
+            params["venue"] = venue
         if _SORT_MAP.get(sort):
             params["sort"] = _SORT_MAP[sort]
         data = self._get("/paper/search", params)

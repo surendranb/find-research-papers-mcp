@@ -18,7 +18,7 @@ def test_package_imports():
     import papers_mcp.sources
     import papers_mcp.telemetry
 
-    assert papers_mcp.__version__ == "0.6.0"
+    assert papers_mcp.__version__ == "0.7.0"
     assert hasattr(papers_mcp.server, "search_papers")
     assert hasattr(papers_mcp.sources, "SOURCES")
     assert "arxiv" in papers_mcp.sources.SOURCES
@@ -51,3 +51,8 @@ def test_wheel_archive_contents(tmp_path):
         assert "papers_mcp/sources/pubmed.py" in names
         assert "papers_mcp/sources/crossref.py" in names
         assert "papers_mcp/sources/semanticscholar.py" in names
+        assert "papers_mcp/sources/europepmc.py" in names
+        assert "papers_mcp/sources/biorxiv.py" in names
+        assert "papers_mcp/sources/dblp.py" in names
+        assert "papers_mcp/sources/doaj.py" in names
+        assert "papers_mcp/sources/datacite.py" in names

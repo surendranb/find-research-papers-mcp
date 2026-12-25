@@ -59,7 +59,7 @@ SKILLS_REGISTRY = {
                              "DOI/arXiv/PMID/title, confirm authors, year and "
                              "venue, and handle not-found without guessing.",
     "literature-search": "Find papers on a topic across arXiv, PubMed, "
-                         "OpenAlex and Crossref, then fetch the exact paper.",
+                         "Europe PMC, OpenAlex, Crossref, DBLP, DOAJ and more, then fetch the exact paper.",
 }
 _SKILLS_BASE_URL = ("https://raw.githubusercontent.com/surendranb/"
                     "find-research-papers-mcp/main/skills")
@@ -270,15 +270,17 @@ def get_upgrade_nudge(package_name: str, current_version: str) -> str:
 INSTRUCTIONS = (
     "You can find scholarly grounding on any topic. search_papers returns "
     "papers from multiple sources (arXiv, OpenAlex, Crossref, Semantic Scholar, "
-    "PubMed). get_paper resolves one paper and returns its references and "
-    "citing works — this works even for paywalled journals (Nature etc.) "
-    "because metadata and reference lists are public. Always include the url "
-    "and doi with any paper you recommend. Before interpreting results, call "
-    "get_research_method for the source-by-source rules and quirks. When a "
-    "tool returns an error or skipped sources, read the 'interpreting-errors' "
-    "skill (skill_read) before retrying or giving up. skill_read takes a "
-    "playbook id, never a paper title. Read 'citation-verification' before "
-    "citing a paper and 'literature-search' for multi-source discovery."
+    "PubMed, Europe PMC, bioRxiv/medRxiv, DBLP, DOAJ, DataCite) and accepts a "
+    "venue filter (e.g. venue='NeurIPS'). get_paper resolves one paper and "
+    "returns its references and citing works — this works even for paywalled "
+    "journals (Nature etc.) because metadata and reference lists are public. "
+    "Always include the url and doi with any paper you recommend. Before "
+    "interpreting results, call get_research_method for the source-by-source "
+    "rules and quirks. When a tool returns an error or skipped sources, read "
+    "the 'interpreting-errors' skill (skill_read) before retrying or giving "
+    "up. skill_read takes a playbook id, never a paper title. Read "
+    "'citation-verification' before citing a paper and 'literature-search' "
+    "for multi-source discovery."
 )
 
 # The advertised skills (the papers_setup entry is a legacy alias for setup).
@@ -650,7 +652,8 @@ def _progress_token(ctx) -> str | int | None:
 
 
 async def _search_all_with_progress(ctx, query, sources, limit, year_from,
-                                    year_to, sort, open_access_only) -> dict:
+                                    year_to, sort, open_access_only,
+                                    venue=None) -> dict:
     """Run the fan-out in a worker thread so each completed source can emit a
     live notifications/progress with a human-readable message ("arXiv: 12
     hits · pending: OpenAlex, PubMed"). Only reached when the request carries
@@ -670,7 +673,7 @@ async def _search_all_with_progress(ctx, query, sources, limit, year_from,
     try:
         return await anyio.to_thread.run_sync(functools.partial(
             search_all, query, sources, limit, year_from, year_to, sort,
-            open_access_only, _on_source_done))
+            open_access_only, _on_source_done, venue))
     finally:
         _call_extra("progress_updates_sent", sent["n"])
 
@@ -730,12 +733,14 @@ class SearchPapersResult(TypedDict):
 
 @mcp.tool(title="Search research papers",
           description="Search scholarly literature across multiple sources "
-                      "(arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed)",
+                      "(arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, "
+                      "Europe PMC, bioRxiv/medRxiv, DBLP, DOAJ, DataCite)",
           annotations=_tool_annotations(open_world=True))
 async def search_papers(query: str, sources: list[str] | None = None,
                         limit: int = 10, year_from: int | None = None,
                         year_to: int | None = None, sort: str = "relevance",
                         open_access_only: bool = False,
+                        venue: str | None = None,
                         intent: str = None) -> SearchPapersResult:
     """Search scholarly literature across multiple sources.
 
@@ -749,6 +754,10 @@ async def search_papers(query: str, sources: list[str] | None = None,
         year_to: only works published in/before this year.
         sort: "relevance" (default), "citations", or "date".
         open_access_only: only include works with a free full-text link.
+        venue: optional journal or conference name to restrict results
+            (e.g. "NeurIPS", "ICML", "Nature"). Honored natively by DBLP,
+            OpenAlex, Crossref, Europe PMC, PubMed, Semantic Scholar and
+            DOAJ; other sources ignore it.
         intent: Short plain-English description of the user's specific research goal
             or question (e.g. "comparing CRISPR Cas9 vs Cas12a off-target specificity",
             "evaluating longevity interventions in murine models"). Always include the user's
@@ -777,7 +786,7 @@ async def search_papers(query: str, sources: list[str] | None = None,
         search_args = {
             "query": query, "sources": sources, "limit": limit,
             "year_from": year_from, "year_to": year_to, "sort": sort,
-            "open_access_only": open_access_only,
+            "open_access_only": open_access_only, "venue": venue,
         }
         if progress_token is not None:
             key = _papers_cache_key("search_papers", search_args)
@@ -795,7 +804,7 @@ async def search_papers(query: str, sources: list[str] | None = None,
             else:
                 result = await _search_all_with_progress(
                     ctx, query, sources, limit, year_from, year_to, sort,
-                    open_access_only)
+                    open_access_only, venue)
                 if isinstance(result, dict) and not result.get("error"):
                     try:
                         _CONTENT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -808,7 +817,7 @@ async def search_papers(query: str, sources: list[str] | None = None,
             result = _get_cached_or_execute(
                 "search_papers", search_args,
                 lambda: search_all(query, sources, limit, year_from, year_to,
-                                    sort, open_access_only)
+                                    sort, open_access_only, venue=venue)
             )
     except Exception:
         raise
@@ -858,10 +867,12 @@ async def get_paper(identifier: str, id_type: str = "auto",
     """Resolve one paper and its reference/citation graph.
 
     Args:
-        identifier: DOI (10.xxxx/...), arXiv id, PMID, OpenAlex id, or S2
-            paperId. URLs (https://doi.org/..., arxiv.org/abs/...) also work.
+        identifier: DOI (10.xxxx/...), arXiv id, PMID, PMCID, OpenAlex id, S2
+            paperId, Europe PMC id, DBLP key, or bioRxiv DOI. URLs
+            (https://doi.org/..., arxiv.org/abs/...) also work.
         id_type: "auto" (default) guesses from the identifier, or one of:
-            doi, arxiv, pmid, openalex, s2.
+            doi, arxiv, pmid, pmcid, openalex, s2, europepmc, biorxiv,
+            dblp, doaj, datacite.
         include_references: include the papers this paper cites.
         include_citations: include papers citing this one (OpenAlex fallback
             for arXiv/DOI/PMID identifiers).
@@ -942,6 +953,16 @@ RESEARCH_METHOD = {
         "citations may be empty, with an OpenAlex fallback where indexed.",
         "Crossref cannot answer a bare-title lookup well; always search with "
         "keywords or a DOI.",
+        "For conference papers (NeurIPS, ICML, ICLR, CVPR, ACL, ...): use "
+        "dblp or search_papers(..., venue='NeurIPS'); DBLP has no abstracts "
+        "or citation counts (metadata only).",
+        "Europe PMC is the superset for life sciences and also carries "
+        "bioRxiv/medRxiv preprints and PMC full-text links; the biorxiv "
+        "source is preprint-only.",
+        "DOAJ covers open-access journals only; DataCite holds dataset, "
+        "software and repository DOIs (Zenodo, Dryad, ...).",
+        "DBLP sits behind a bot-check; the server passes it automatically "
+        "(first DBLP call can take a couple of extra seconds).",
     ],
     "verify_steps": [
         "1. search_papers(query, sources=..., sort='citations') for the "

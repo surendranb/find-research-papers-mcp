@@ -17,16 +17,23 @@ identifier first:
 
 | What you have | `id_type` | Owning index | Examples |
 |---|---|---|---|
-| DOI | `doi` | Crossref (OpenAlex fallback) | `10.1038/s41586-020-2649-2`, `https://doi.org/10.1038/...`, `doi:10.1038/...` |
+| DOI | `doi` | Crossref (OpenAlex, then DataCite fallback) | `10.1038/s41586-020-2649-2`, `https://doi.org/10.1038/...`, `doi:10.1038/...` |
 | arXiv id | `arxiv` | arXiv | `2401.12345`, `2401.12345v2`, `hep-th/9901001`, `https://arxiv.org/abs/2401.12345`, DOI `10.48550/arXiv.2401.12345` |
 | PMID | `pmid` | PubMed | bare 7–9 digit number, `PMID: 12345678`, `https://pubmed.ncbi.nlm.nih.gov/12345678/` |
 | OpenAlex work id | `openalex` | OpenAlex | `W2741809807`, `openalex:W2741809807`, `https://openalex.org/works/W...` |
 | Semantic Scholar id | `s2` | Semantic Scholar | 40-char hex UUID or the semanticscholar.org/paper/... URL |
+| PMCID | `pmcid` | Europe PMC | `PMC4302049`, `pmcid:PMC4302049` |
+| Europe PMC id | `europepmc` | Europe PMC | preprint id `PPR1387846`, `europepmc:PPR1387846` |
+| bioRxiv / medRxiv DOI | `biorxiv` | bioRxiv / medRxiv API | `10.1101/2020.03.17.995670`, `10.64898/...` |
+| DBLP key | `dblp` | DBLP | `conf/nips/YouWJCBGEWNWSCA25`, `dblp:conf/nips/...`, `https://dblp.org/rec/...` |
+| DOAJ article id | `doaj` | DOAJ | DOAJ article id (or search by DOI) |
+| DataCite DOI | `datacite` | DataCite | dataset/software DOIs (`10.5281/zenodo...`); also reached by the `doi` fallback |
 
 - `id_type="auto"` guesses from the identifier's shape: arXiv URL/id/DOI →
   arxiv; `doi.org` / `doi:` / `10.xxxx/` → doi; `W…` / OpenAlex URL →
-  openalex; S2 URL/UUID → s2; `PMID:`/PubMed URL or a 7–9 digit number →
-  pmid; anything else falls back to `doi`.
+  openalex; S2 URL/UUID → s2; `dblp:` / `conf/…` / `journals/…` → dblp;
+  `PMC…` → pmcid; `PPR…` → europepmc; `PMID:`/PubMed URL or a 7–9 digit number
+  → pmid; anything else falls back to `doi`.
 - An arXiv DOI (`10.48550/arXiv.*`) is re-routed to arXiv and is **not**
   passed to Crossref or OpenAlex.
 - If the guess is wrong the result is a not-found error; retry **once** with
@@ -37,8 +44,10 @@ identifier first:
   match the hit on title (and year/authors if ambiguous), then
   `get_paper(hit["doi"] or hit["id"], id_type=<see below>)`.
 - Mapping a search hit to `get_paper`: `crossref` → `doi` (its `id` is the
-  DOI), `arxiv` → `arxiv`, `pubmed` → `pmid`, `openalex` → `openalex` (its
-  `id` is `openalex:W…`), `semanticscholar` → `s2` (its `id` is the paperId).
+  DOI), `arxiv` → `arxiv`, `pubmed` → `pmid`, `europepmc` → `europepmc` (or
+  `pmcid` for `PMC…` ids), `biorxiv` → `biorxiv`, `dblp` → `dblp`,
+  `doaj` → `doi`, `datacite` → `doi`, `openalex` → `openalex` (its `id` is
+  `openalex:W…`), `semanticscholar` → `s2` (its `id` is the paperId).
   When the hit carries a `doi`, `get_paper(doi, id_type="doi")` works
   regardless of which source returned it.
 
@@ -75,8 +84,9 @@ mismatch instead of silently rewriting the user's citation:
   "year unknown" or check the landing page; never guess the year from the
   DOI or the citation itself.
 - **Venue** — `paper.venue` (Crossref `container-title`; OpenAlex primary
-  source display name; PubMed journal; arXiv records say `arXiv`). A preprint
-  venue is not a journal.
+  location source display name; Europe PMC journal; DBLP `booktitle`/`journal`;
+  DOAJ journal; DataCite container/publisher; PubMed journal; arXiv records
+  say `arXiv`). A preprint venue is not a journal.
 - **Title** — `paper.title`; publisher deposits can differ in casing/symbols
   from the preprint title.
 - **DOI and URL** — copy `paper.doi` and `paper.url` verbatim; always present

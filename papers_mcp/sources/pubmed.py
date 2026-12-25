@@ -94,10 +94,13 @@ class PubMedSource(Source):
         )
 
     def _search_ids(self, query: str, limit: int, year_from: int | None,
-                    year_to: int | None, sort: str) -> list[str]:
+                    year_to: int | None, sort: str,
+                    venue: str | None = None) -> list[str]:
         term = query
         if year_from or year_to:
-            term = f"({query}) AND ({year_from or 1800}:{year_to or 9999}[dp])"
+            term = f"({term}) AND ({year_from or 1800}:{year_to or 9999}[dp])"
+        if venue:
+            term = f'({term}) AND "{venue.replace(chr(34), " ").strip()}"[Journal]'
         params = {
             "db": "pubmed",
             "term": term,
@@ -111,8 +114,9 @@ class PubMedSource(Source):
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
-        ids = self._search_ids(query, limit, year_from, year_to, sort)
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
+        ids = self._search_ids(query, limit, year_from, year_to, sort, venue)
         if not ids:
             return []
         result = self._esummary(ids)

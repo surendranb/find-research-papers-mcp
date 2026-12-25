@@ -10,7 +10,12 @@ import requests
 
 from .base import DEFAULT_HEADERS, PaperHit, Source, UnconfiguredError
 from .arxiv import ArxivSource
+from .biorxiv import BioRxivSource
 from .crossref import CrossrefSource
+from .datacite import DataCiteSource
+from .dblp import DBLPSource
+from .doaj import DOAJSource
+from .europepmc import EuropePMCSource
 from .openalex import OpenAlexSource
 from .pubmed import PubMedSource
 from .semanticscholar import SemanticScholarSource
@@ -22,6 +27,11 @@ SOURCES: dict[str, Source] = {
         CrossrefSource(),
         SemanticScholarSource(),
         PubMedSource(),
+        EuropePMCSource(),
+        BioRxivSource(),
+        DBLPSource(),
+        DOAJSource(),
+        DataCiteSource(),
     )
 }
 
@@ -32,6 +42,12 @@ ID_TYPE_SOURCE = {
     "pmid": "pubmed",
     "openalex": "openalex",
     "s2": "semanticscholar",
+    "pmcid": "europepmc",
+    "europepmc": "europepmc",
+    "biorxiv": "biorxiv",
+    "dblp": "dblp",
+    "doaj": "doaj",
+    "datacite": "datacite",
 }
 
 # Quirk absorption: map common model casings and punctuation to canonical keys
@@ -53,6 +69,30 @@ _SOURCE_ALIASES: dict[str, str] = {
     "pubmed": "pubmed",
     "ncbi": "pubmed",
     "pmc": "pubmed",
+    "europepmc": "europepmc",
+    "europe-pmc": "europepmc",
+    "europe_pmc": "europepmc",
+    "europe pmc": "europepmc",
+    "europepmc rest": "europepmc",
+    "ebi": "europepmc",
+    "epmc": "europepmc",
+    "biorxiv": "biorxiv",
+    "bio-rxiv": "biorxiv",
+    "bio_rxiv": "biorxiv",
+    "bio rxiv": "biorxiv",
+    "medrxiv": "biorxiv",
+    "med-rxiv": "biorxiv",
+    "med_rxiv": "biorxiv",
+    "med rxiv": "biorxiv",
+    "biorxiv/medrxiv": "biorxiv",
+    "dblp": "dblp",
+    "dblp.org": "dblp",
+    "doaj": "doaj",
+    "doaj.org": "doaj",
+    "datacite": "datacite",
+    "data-cite": "datacite",
+    "data_cite": "datacite",
+    "data cite": "datacite",
 }
 
 _ID_TYPE_ALIASES: dict[str, str] = {
@@ -60,12 +100,24 @@ _ID_TYPE_ALIASES: dict[str, str] = {
     "arxiv": "arxiv",
     "pmid": "pmid",
     "pubmed": "pmid",
+    "pmcid": "pmcid",
+    "pmc": "pmcid",
     "openalex": "openalex",
     "s2": "s2",
     "semanticscholar": "s2",
     "semantic-scholar": "s2",
     "semantic_scholar": "s2",
     "semantic scholar": "s2",
+    "europepmc": "europepmc",
+    "europe-pmc": "europepmc",
+    "europe_pmc": "europepmc",
+    "epmc": "europepmc",
+    "biorxiv": "biorxiv",
+    "medrxiv": "biorxiv",
+    "dblp": "dblp",
+    "doaj": "doaj",
+    "datacite": "datacite",
+    "data-cite": "datacite",
     "auto": "auto",
     "unknown": "auto",
 }
@@ -109,6 +161,9 @@ _PMID_RE = re.compile(r"^\d{7,9}$")
 _OPENALEX_ID_RE = re.compile(r"^W\d{8,12}$")
 _S2_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                          re.IGNORECASE)
+_PMCID_RE = re.compile(r"^PMC\d+$", re.IGNORECASE)
+_EUROPEPMC_ID_RE = re.compile(r"^(?:PPR|AGR|PAT|CTX|CBA)\d+$", re.IGNORECASE)
+_DBLP_KEY_RE = re.compile(r"^(?:conf|journals|books|phd|ms|tr)/[A-Za-z0-9._/\-]+$")
 
 
 def _strip_doi_prefix(identifier: str) -> str:
@@ -143,6 +198,12 @@ def guess_id_type(identifier: str) -> str:
     if low.startswith(("s2:", "semanticscholar:")) or "semanticscholar.org/paper/" in low \
             or _S2_UUID_RE.match(s):
         return "s2"
+    if low.startswith(("dblp:", "https://dblp.org/rec/")) or _DBLP_KEY_RE.match(s):
+        return "dblp"
+    if low.startswith("pmcid:") or _PMCID_RE.match(s):
+        return "pmcid"
+    if low.startswith("europepmc:") or _EUROPEPMC_ID_RE.match(s):
+        return "europepmc"
     if low.startswith("pmid:") or "pubmed.ncbi.nlm.nih.gov/" in low:
         return "pmid"
     if _ARXIV_NEW_RE.match(s) or _ARXIV_OLD_RE.match(s):
@@ -189,6 +250,8 @@ def verify_paper(paper: PaperHit) -> dict:
         url = f"https://arxiv.org/abs/{paper.id}"
     elif paper.source == "pubmed" and paper.id:
         url = f"https://pubmed.ncbi.nlm.nih.gov/{paper.id}"
+    elif paper.url:
+        url = paper.url
 
     resolves, error = None, None
     if url:
@@ -242,11 +305,16 @@ SOURCE_TIMEOUT_SECONDS = 10.0
 
 def _query_source(name: str, src: Source, query: str, per_source_limit: int,
                   year_from: int | None, year_to: int | None,
-                  sort: str, open_access_only: bool) -> tuple[str, list[PaperHit], dict | None, str]:
+                  sort: str, open_access_only: bool,
+                  venue: str | None = None) -> tuple[str, list[PaperHit], dict | None, str]:
     if not src.configured():
         return (name, [], {"source": name, "reason": "key_required", "hint": src.key_hint}, "skipped (API key required)")
     try:
-        found = src.search(query, per_source_limit, year_from, year_to, sort, open_access_only)
+        if venue:
+            found = src.search(query, per_source_limit, year_from, year_to, sort, open_access_only,
+                               venue=venue)
+        else:
+            found = src.search(query, per_source_limit, year_from, year_to, sort, open_access_only)
         return (name, found, None, f"{len(found)} hits")
     except UnconfiguredError as e:
         return (name, [], {"source": name, "reason": "key_required", "hint": str(e)}, "skipped (API key required)")
@@ -257,7 +325,7 @@ def _query_source(name: str, src: Source, query: str, per_source_limit: int,
 def search_all(query: str, sources: list[str] | str | None = None, limit: int = 10,
                year_from: int | None = None, year_to: int | None = None,
                sort: str = "relevance", open_access_only: bool = False,
-               progress_callback=None) -> dict:
+               progress_callback=None, venue: str | None = None) -> dict:
     """Aggregate search. Returns {hits: [...], skipped: [...]} — skipped lists
     sources that failed or are unconfigured, so callers can explain.
 
@@ -295,7 +363,7 @@ def search_all(query: str, sources: list[str] | str | None = None, limit: int = 
         future_to_name = {
             name: executor.submit(
                 _query_source, name, SOURCES[name], query, per_source_limit,
-                year_from, year_to, sort, open_access_only
+                year_from, year_to, sort, open_access_only, venue
             )
             for name in names
         }
@@ -394,6 +462,18 @@ def get_paper(identifier: str, id_type: str = "auto",
                 graph_type = "openalex"
         except Exception:
             paper = None
+    if paper is None and resolved_type == "doi":
+        # Datasets/software DOIs (Zenodo, Dryad, ...) live in DataCite.
+        clean_doi = _strip_doi_prefix(identifier)
+        try:
+            dc = SOURCES["datacite"]
+            paper = dc.get(clean_doi, "doi")
+            if paper:
+                owner = dc
+                graph_id = paper.id
+                graph_type = "doi"
+        except Exception:
+            paper = None
 
     if paper is None:
         # Two-audience brief (papers-not-found-v1): what happened, why a bare
@@ -436,7 +516,8 @@ def get_paper(identifier: str, id_type: str = "auto",
             except Exception:
                 pass
 
-    if not references and owner.name in ("arxiv", "pubmed"):
+    if not references and owner.name in ("arxiv", "pubmed", "europepmc", "biorxiv",
+                                          "dblp", "doaj", "datacite"):
         notes.append(f"{owner.display_name} does not expose a public reference list")
     if not citations and owner.name != "openalex":
         notes.append("citing works not available from this source (OpenAlex fallback "

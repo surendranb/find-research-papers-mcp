@@ -84,7 +84,9 @@ class ArxivSource(Source):
 
     def search(self, query: str, limit: int = 10, year_from: int | None = None,
                year_to: int | None = None, sort: str = "relevance",
-               open_access_only: bool = False) -> list[PaperHit]:
+               open_access_only: bool = False,
+               venue: str | None = None) -> list[PaperHit]:
+        # arXiv is a preprint server: it has no venue field, so `venue` is ignored.
         params = {
             "search_query": f'all:"{query}"',
             "start": 0,
