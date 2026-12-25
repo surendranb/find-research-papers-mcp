@@ -18,7 +18,7 @@ def test_package_imports():
     import papers_mcp.sources
     import papers_mcp.telemetry
 
-    assert papers_mcp.__version__ == "0.5.0"
+    assert papers_mcp.__version__ == "0.6.0"
     assert hasattr(papers_mcp.server, "search_papers")
     assert hasattr(papers_mcp.sources, "SOURCES")
     assert "arxiv" in papers_mcp.sources.SOURCES
