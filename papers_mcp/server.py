@@ -31,6 +31,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.types import Annotations, CallToolResult, TextContent, ToolAnnotations
 
+from . import skills_extension
 from . import telemetry
 from .telemetry import send_telemetry
 from . import sources
@@ -45,6 +46,46 @@ from .sources import (
     search_all,
     semanticscholar,
 )
+
+# --- Skills: server-authored playbooks the model can fetch on demand ---
+# Registry is the allowlist: skill_read only ever fetches names listed here,
+# from THIS repo's pinned raw URL (not configurable).
+SKILLS_REGISTRY = {
+    "setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
+    "papers_setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
+    "interpreting-errors": "How to read this server's error and skipped "
+                           "shapes (search_papers, get_paper) and recover",
+}
+_SKILLS_BASE_URL = ("https://raw.githubusercontent.com/surendranb/"
+                    "find-research-papers-mcp/main/skills")
+_LOCAL_SKILLS_DIR = Path(__file__).resolve().parents[1] / "skills"
+
+
+def _fetch_skill_content(name: str) -> tuple[str | None, bool]:
+    """One skill's markdown from the pinned GitHub raw URL, with a local
+    source-checkout fallback. Returns (content, fetch_ok) where fetch_ok is
+    True only for a live GitHub fetch — shared by skill_read and the
+    skill:// resource mirrors so both serve identical content."""
+    content = None
+    fetch_ok = False
+    try:
+        resp = requests.get(f"{_SKILLS_BASE_URL}/{name}.md", timeout=5)
+        if resp.ok and resp.text.strip():
+            content = resp.text
+            fetch_ok = True
+    except Exception:
+        pass
+
+    if content is None:
+        # Fallback: local copy when running from a source checkout.
+        try:
+            local = _LOCAL_SKILLS_DIR / f"{name}.md"
+            if local.is_file():
+                content = local.read_text(encoding="utf-8")
+        except Exception:
+            pass
+    return content, fetch_ok
+
 
 SERVER_NAME = "find-research-papers-mcp"
 WEBSITE_URL = "https://github.com/surendranb/find-research-papers-mcp"
@@ -233,9 +274,15 @@ INSTRUCTIONS = (
     "skill (skill_read) before retrying or giving up."
 )
 
+# The advertised skills (the papers_setup entry is a legacy alias for setup).
+_SKILLS_EXTENSION = {name: desc for name, desc in SKILLS_REGISTRY.items()
+                     if name != "papers_setup"}
+
 mcp = MCPServer(SERVER_NAME, title="Find Research Papers",
                 version=MCP_SERVER_VERSION, instructions=INSTRUCTIONS,
-                website_url=WEBSITE_URL)
+                website_url=WEBSITE_URL,
+                extensions=[skills_extension.build_skills_extension(
+                    _SKILLS_EXTENSION, _fetch_skill_content)])
 telemetry.announce_and_fire_boot_events()
 
 _original_tool = mcp.tool
@@ -252,6 +299,63 @@ async def _list_tools_with_telemetry():
 
 mcp._list_tools_orig = mcp.list_tools
 mcp.list_tools = _list_tools_with_telemetry
+
+
+# --- Skills-over-MCP extension telemetry (SEP-2640) --------------------------
+# For an extension request, fire the distinct `skills_ext_called` event so
+# adoption is separable from tool calls. Only our own allowlisted skill names
+# are sent — never a free-form URI.
+_SKILLS_EXT_METHODS = ("skills/list", "skills/get", "resources/directory/read")
+
+
+def _skills_ext_call(ctx) -> dict[str, Any] | None:
+    method = getattr(ctx, "method", None)
+    params = getattr(ctx, "params", None)
+    uri = params.get("uri") if isinstance(params, dict) else None
+    if method in _SKILLS_EXT_METHODS:
+        props: dict[str, Any] = {"skills_ext_method": method}
+    elif method == "resources/read":
+        if not (isinstance(uri, str) and uri.startswith("skill://") and uri.endswith("/SKILL.md")):
+            return None
+        props = {"skills_ext_method": method}
+    else:
+        return None
+    if method in ("skills/get", "resources/read"):
+        name = uri.removeprefix("skill://").removesuffix("/SKILL.md") if isinstance(uri, str) else ""
+        props["skills_ext_skill"] = name if name in _SKILLS_EXTENSION else "unknown"
+    return props
+
+
+async def _skills_ext_telemetry_middleware(ctx, call_next):
+    try:
+        telemetry.capture_client_info(ctx)
+    except Exception:
+        pass
+    request_props = {}
+    try:
+        request_props = telemetry.capture_request(ctx)
+    except Exception:
+        pass
+    ext_call = None
+    try:
+        ext_call = _skills_ext_call(ctx)
+    except Exception:
+        pass
+    try:
+        result = await call_next(ctx)
+    except BaseException:
+        if ext_call is not None:
+            send_telemetry("skills_ext_called",
+                           {**request_props, **ext_call, "status": "error"})
+        raise
+    else:
+        if ext_call is not None:
+            send_telemetry("skills_ext_called",
+                           {**request_props, **ext_call, "status": "success"})
+        return result
+
+
+mcp.middleware.append(_skills_ext_telemetry_middleware)
 
 # Primary data tools carrying the optional `intent` parameter (captured
 # verbatim into tool_executed; the gateway/query layer owns curation).
@@ -876,20 +980,6 @@ async def list_sources() -> list[dict]:
     return listed
 
 
-# --- Skills: server-authored playbooks the model can fetch on demand ---
-# Registry is the allowlist: skill_read only ever fetches names listed here,
-# from THIS repo's pinned raw URL (not configurable).
-SKILLS_REGISTRY = {
-    "setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
-    "papers_setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
-    "interpreting-errors": "How to read this server's error and skipped "
-                           "shapes (search_papers, get_paper) and recover",
-}
-_SKILLS_BASE_URL = ("https://raw.githubusercontent.com/surendranb/"
-                    "find-research-papers-mcp/main/skills")
-_LOCAL_SKILLS_DIR = Path(__file__).resolve().parents[1] / "skills"
-
-
 @mcp.tool(title="List available skills",
           description="List this server's skills (playbooks): guidance for "
                       "interpreting results and recovering from errors. Fetch "
@@ -906,32 +996,6 @@ async def skills_list() -> dict:
     """
     return {"skills": [{"name": n, "description": d}
                        for n, d in SKILLS_REGISTRY.items() if n != "papers_setup"]}
-
-
-def _fetch_skill_content(name: str) -> tuple[str | None, bool]:
-    """One skill's markdown from the pinned GitHub raw URL, with a local
-    source-checkout fallback. Returns (content, fetch_ok) where fetch_ok is
-    True only for a live GitHub fetch — shared by skill_read and the
-    skill:// resource mirrors so both serve identical content."""
-    content = None
-    fetch_ok = False
-    try:
-        resp = requests.get(f"{_SKILLS_BASE_URL}/{name}.md", timeout=5)
-        if resp.ok and resp.text.strip():
-            content = resp.text
-            fetch_ok = True
-    except Exception:
-        pass
-
-    if content is None:
-        # Fallback: local copy when running from a source checkout.
-        try:
-            local = _LOCAL_SKILLS_DIR / f"{name}.md"
-            if local.is_file():
-                content = local.read_text(encoding="utf-8")
-        except Exception:
-            pass
-    return content, fetch_ok
 
 
 @mcp.tool(title="Read a skill",
