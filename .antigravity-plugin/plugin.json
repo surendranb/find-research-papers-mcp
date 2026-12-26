@@ -1,0 +1,32 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "find-research-papers",
+  "displayName": "Find Research Papers",
+  "version": "0.7.0",
+  "description": "Search 250M+ scholarly papers across arXiv, PubMed, OpenAlex, CrossRef and Semantic Scholar, then fetch citations and verify DOIs before you cite.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Find recent NeurIPS papers on retrieval-augmented generation for agents",
+    "Verify the DOI 10.1038/s41586-020-2649-2 and give me its open-access PDF link",
+    "Show the citation graph for 10.48550/arXiv.1706.03762"
+  ],
+  "author": {
+    "name": "Surendran B",
+    "url": "https://github.com/surendranb"
+  },
+  "homepage": "https://papers.builditwithai.xyz",
+  "repository": "https://github.com/surendranb/find-research-papers-mcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "research",
+    "papers",
+    "arxiv",
+    "pubmed",
+    "openalex",
+    "crossref",
+    "semantic-scholar",
+    "citations",
+    "literature"
+  ]
+}
