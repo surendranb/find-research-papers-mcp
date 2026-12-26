@@ -102,7 +102,7 @@ The server declares the Skills extension (SEP-2640) alongside `resources`. Clien
 - `resources/directory/read` — direct children of a skill directory (`directoryRead: true`).
 - `resources/read` on `skill://<name>/SKILL.md` — the skill's markdown.
 
-`skills_list` and `skill_read` stay available and unchanged for clients that do not support the extension.
+Clients that advertise `io.modelcontextprotocol/skills` should prefer the extension; `skills_list` and `skill_read` remain as the fallback for clients without it. The catalog is assembled with concurrent GitHub fetches (skills live at `skills/<name>/SKILL.md`) and cached with a 10-minute TTL; the bundled `skills/` directory is the offline fallback.
 
 **Included skills:** `citation-verification` (resolve a DOI/arXiv/PMID/title and confirm authors, year and venue before citing), `literature-search` (pick sources — arXiv, PubMed, Europe PMC, OpenAlex, Crossref, DBLP, DOAJ and more — build queries, page limits, search → fetch), `setup`, `interpreting-errors`.
 

@@ -48,6 +48,7 @@ def server(monkeypatch):
         raise OSError("offline (test)")
 
     monkeypatch.setattr(srv.requests, "get", _offline)
+    srv._skill_content_cache.clear()
     return srv
 
 
@@ -194,3 +195,154 @@ async def test_citation_verification_and_literature_search_skills(server):
         for slug in ("citation-verification", "interpreting-errors",
                      "literature-search", "setup"):
             assert slug in description
+
+
+def test_build_catalog_fetches_concurrently():
+    import threading
+    import time
+
+    from papers_mcp.skills_extension import build_catalog
+
+    active = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def loader(name):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.1)
+        with lock:
+            active -= 1
+        return f"# {name}\n", True
+
+    registry = {f"skill-{i}": f"Description {i}" for i in range(8)}
+    started = time.monotonic()
+    catalog = build_catalog(registry, loader)
+    elapsed = time.monotonic() - started
+
+    assert len(catalog.skills) == 8
+    assert peak >= 2, f"fetches ran sequentially (peak concurrency {peak})"
+    assert elapsed < 0.5, f"parallel fetch took {elapsed:.2f}s (sequential is 0.8s)"
+
+
+def test_catalog_is_cached_with_ttl(monkeypatch):
+    from papers_mcp import skills_extension
+    from papers_mcp.skills_extension import CachedCatalogBuilder
+
+    calls = []
+    clock = [100.0]
+    monkeypatch.setattr(skills_extension.time, "monotonic", lambda: clock[0])
+
+    def loader(name):
+        calls.append(name)
+        return f"# {name}\n", True
+
+    registry = {"alpha": "A", "beta": "B"}
+    builder = CachedCatalogBuilder(registry, loader, ttl=300)
+
+    first = builder.get()
+    second = builder.get()
+    assert first is second
+    assert len(calls) == 2
+
+    clock[0] += 299
+    assert builder.get() is first
+    assert len(calls) == 2
+
+    clock[0] += 2
+    refreshed = builder.get()
+    assert refreshed is not first
+    assert len(calls) == 4
+
+
+async def test_extension_catalog_cache_serves_repeated_requests():
+    from papers_mcp.skills_extension import build_skills_extension
+
+    calls = []
+
+    def loader(name):
+        calls.append(name)
+        return f"# {name}\n", True
+
+    registry = {"alpha": "A", "beta": "B"}
+    extension = build_skills_extension(registry, loader)
+
+    first = await extension._get_catalog(None)
+    second = await extension._get_catalog(None)
+    assert first is second
+    assert sorted(calls) == ["alpha", "beta"]
+
+
+async def test_single_canonical_loader_serves_all_surfaces(server, monkeypatch):
+    from mcp.extensions.skills.client import SkillsClientExtension
+
+    from papers_mcp.skills_extension import build_catalog, conformant_skill_md
+
+    root = server._LOCAL_SKILLS_DIR
+    for name in server.SKILLS_REGISTRY:
+        assert (root / name / "SKILL.md").is_file(), name
+    assert not [p for p in root.glob("*.md")], "legacy flat skills/<name>.md copies remain"
+
+    requested = []
+
+    class _Resp:
+        ok = True
+        text = "---\ntitle: from github\n---\n\n# canonical github body\n"
+
+    def fake_get(url, *a, **k):
+        requested.append(url)
+        return _Resp()
+
+    monkeypatch.setattr(server.requests, "get", fake_get)
+    monkeypatch.setattr(server, "_skill_content_cache", {})
+
+    content, fetch_ok = server._fetch_skill_content("interpreting-errors")
+    assert fetch_ok is True
+    assert requested == [
+        "https://raw.githubusercontent.com/surendranb/find-research-papers-mcp/main/skills/"
+        "interpreting-errors/SKILL.md"
+    ]
+    assert content == _Resp.text
+
+    # The extension's catalog builder consumes the same loader.
+    catalog = build_catalog({"interpreting-errors": server.SKILLS_REGISTRY["interpreting-errors"]},
+                            server._fetch_skill_content)
+    expected_md = conformant_skill_md(
+        "interpreting-errors", server.SKILLS_REGISTRY["interpreting-errors"], content)
+    assert catalog.files["interpreting-errors/SKILL.md"] == expected_md
+
+    resource = server.mcp._resource_manager._resources["skill://interpreting-errors"]
+    resource_text = await resource.fn()
+    legacy = await server.skill_read("interpreting-errors")
+    tool_text = legacy["content"]
+
+    assert resource_text == content
+    assert tool_text == content
+    # The extension itself is still wired to the same registry and loader.
+    assert "Interpreting errors" in (await _extension_skill_text(server, "interpreting-errors"))
+
+
+async def _extension_skill_text(server, slug):
+    from mcp.extensions.skills.client import SkillsClientExtension
+
+    async with _client(server, SkillsClientExtension()) as client:
+        skills = client.extension(SkillsClientExtension)
+        got = await skills.get_skill(f"skill://{slug}/SKILL.md")
+        return (await skills.read_file(got.skill)).text
+
+
+async def test_instructions_prefer_native_extension(server):
+    text = (server.mcp.instructions or "") + "\n"
+    assert "io.modelcontextprotocol/skills" in text
+    assert "skills/list" in text
+    assert "skill://<name>/SKILL.md" in text
+    assert "fall back" in text
+
+    tools = {t.name: t for t in (await server.mcp.list_tools())}
+    for name in ("skills_list", "skill_read"):
+        desc = tools[name].description or ""
+        assert "io.modelcontextprotocol/skills" in desc, name
+        assert "skills/list" in desc, name
+        assert "fallback" in desc.lower(), name

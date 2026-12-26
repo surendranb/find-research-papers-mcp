@@ -52,7 +52,6 @@ from .sources import (
 # from THIS repo's pinned raw URL (not configurable).
 SKILLS_REGISTRY = {
     "setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
-    "papers_setup": "Step-by-step setup, optional academic API keys, and client harness configuration",
     "interpreting-errors": "How to read this server's error and skipped "
                            "shapes (search_papers, get_paper) and recover",
     "citation-verification": "Verify a citation before using it: resolve "
@@ -64,17 +63,27 @@ SKILLS_REGISTRY = {
 _SKILLS_BASE_URL = ("https://raw.githubusercontent.com/surendranb/"
                     "find-research-papers-mcp/main/skills")
 _LOCAL_SKILLS_DIR = Path(__file__).resolve().parents[1] / "skills"
+_SKILL_CONTENT_TTL = 600
+_skill_content_cache: dict[str, tuple[float, str]] = {}
+_skill_content_lock = threading.Lock()
 
 
 def _fetch_skill_content(name: str) -> tuple[str | None, bool]:
-    """One skill's markdown from the pinned GitHub raw URL, with a local
-    source-checkout fallback. Returns (content, fetch_ok) where fetch_ok is
-    True only for a live GitHub fetch — shared by skill_read and the
-    skill:// resource mirrors so both serve identical content."""
+    """One skill's markdown from its canonical GitHub raw URL
+    (`skills/<name>/SKILL.md`), with the repo's bundled skills/ dir as the
+    offline fallback. Returns (content, fetch_ok) where fetch_ok is True only
+    for a live GitHub fetch — shared by skill_read, the skill:// resource
+    mirrors and the skills extension so all three serve identical content."""
+    now = time.monotonic()
+    with _skill_content_lock:
+        cached = _skill_content_cache.get(name)
+        if cached and now - cached[0] < _SKILL_CONTENT_TTL:
+            return cached[1], True
+
     content = None
     fetch_ok = False
     try:
-        resp = requests.get(f"{_SKILLS_BASE_URL}/{name}.md", timeout=5)
+        resp = requests.get(f"{_SKILLS_BASE_URL}/{name}/SKILL.md", timeout=5)
         if resp.ok and resp.text.strip():
             content = resp.text
             fetch_ok = True
@@ -82,13 +91,17 @@ def _fetch_skill_content(name: str) -> tuple[str | None, bool]:
         pass
 
     if content is None:
-        # Fallback: local copy when running from a source checkout.
+        # Fallback: bundled copy when GitHub fails or is slow.
         try:
-            local = _LOCAL_SKILLS_DIR / f"{name}.md"
+            local = _LOCAL_SKILLS_DIR / name / "SKILL.md"
             if local.is_file():
                 content = local.read_text(encoding="utf-8")
         except Exception:
             pass
+
+    if fetch_ok and content is not None:
+        with _skill_content_lock:
+            _skill_content_cache[name] = (now, content)
     return content, fetch_ok
 
 
@@ -276,16 +289,18 @@ INSTRUCTIONS = (
     "journals (Nature etc.) because metadata and reference lists are public. "
     "Always include the url and doi with any paper you recommend. Before "
     "interpreting results, call get_research_method for the source-by-source "
-    "rules and quirks. When a tool returns an error or skipped sources, read "
-    "the 'interpreting-errors' skill (skill_read) before retrying or giving "
-    "up. skill_read takes a playbook id, never a paper title. Read "
-    "'citation-verification' before citing a paper and 'literature-search' "
-    "for multi-source discovery."
+    "rules and quirks. Skills: when your client advertises the "
+    "io.modelcontextprotocol/skills extension, prefer it — call skills/list, "
+    "then read the skill's skill://<name>/SKILL.md resource. Only when the "
+    "client does not advertise the extension, fall back to skills_list and "
+    "skill_read. When a tool returns an error or skipped sources, read the "
+    "'interpreting-errors' skill before retrying or giving up. skill_read "
+    "takes a playbook id, never a paper title. Read 'citation-verification' "
+    "before citing a paper and 'literature-search' for multi-source discovery."
 )
 
-# The advertised skills (the papers_setup entry is a legacy alias for setup).
-_SKILLS_EXTENSION = {name: desc for name, desc in SKILLS_REGISTRY.items()
-                     if name != "papers_setup"}
+# The advertised skills (papers_setup stays accepted by skill_read as a legacy alias for setup).
+_SKILLS_EXTENSION = dict(SKILLS_REGISTRY)
 
 mcp = MCPServer(SERVER_NAME, title="Find Research Papers",
                 version=MCP_SERVER_VERSION, instructions=INSTRUCTIONS,
@@ -1011,24 +1026,33 @@ async def list_sources() -> list[dict]:
 @mcp.tool(title="List available skills",
           description="List this server's skills (playbooks): citation "
                       "verification, literature search, setup and error "
-                      "interpretation. Fetch one by id with skill_read",
+                      "interpretation. Prefer the native skills extension when "
+                      "your client advertises io.modelcontextprotocol/skills: "
+                      "call skills/list and read skill://<name>/SKILL.md. "
+                      "skills_list/skill_read are the fallback for clients "
+                      "without the extension; fetch one by id with skill_read",
           annotations=_tool_annotations(open_world=False))
 async def skills_list() -> dict:
     """List available skills with one-line descriptions.
 
-    Read a skill with skill_read(name) whenever a tool result needs
+    When the client advertises io.modelcontextprotocol/skills, use the
+    extension instead (skills/list, then read skill://<name>/SKILL.md).
+    Otherwise read a skill with skill_read(name) whenever a tool result needs
     interpretation — especially error-shaped results and skipped sources.
 
     Returns:
         skills: list of {name, description}.
     """
     return {"skills": [{"name": n, "description": d}
-                       for n, d in SKILLS_REGISTRY.items() if n != "papers_setup"]}
+                       for n, d in SKILLS_REGISTRY.items()]}
 
 
 @mcp.tool(title="Read a skill",
           description="Read a server playbook (markdown) by exact skill id — "
-                      "see skills_list for ids. This is NOT a paper search: "
+                      "see skills_list for ids. Fallback for clients without "
+                      "the io.modelcontextprotocol/skills extension; when the "
+                      "extension is advertised prefer skills/list and "
+                      "skill://<name>/SKILL.md. This is NOT a paper search: "
                       "never pass paper titles, topics, DOIs, arXiv/PubMed ids "
                       "or URLs here; use search_papers to find papers and "
                       "get_paper to resolve one. Available: "
@@ -1056,7 +1080,7 @@ async def skill_read(name: str) -> dict:
     _call_extra("skill_name", target_name)
     if target_name not in SKILLS_REGISTRY:
         _call_extra("fetch_ok", False)
-        valid = ", ".join(k for k in SKILLS_REGISTRY if k != "papers_setup")
+        valid = ", ".join(SKILLS_REGISTRY)
         return {"error": f"Skill '{name}' not found. Available skills: {valid}. "
                          f"Use search_papers or get_paper to look up papers."}
 
