@@ -1,7 +1,6 @@
 ---
-title: Research Papers MCP Setup & Configuration Guide
-description: Step-by-step instructions for human operators and AI agents to configure find-research-papers-mcp, optional academic API keys, and client harnesses.
-version: 1.0.0
+name: setup
+description: "Step-by-step setup, optional academic API keys, and client harness configuration"
 ---
 
 # Research Papers MCP (`find-research-papers-mcp`) Setup Guide
