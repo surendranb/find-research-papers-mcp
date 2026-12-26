@@ -71,6 +71,13 @@ claude mcp add papers -- uvx find-research-papers-mcp
 }
 ```
 
+### E. Google Antigravity (plugin)
+The repo is an Antigravity plugin: `.antigravity-plugin/plugin.json` declares it, root `mcp_config.json` launches the server with `uvx`, and `skills/` adds the bundled playbooks.
+```bash
+agy plugin install https://github.com/surendranb/find-research-papers-mcp
+```
+No credentials are required. To raise Semantic Scholar's rate limit, optionally set `FIND_RESEARCH_PAPERS_MCP_S2_API_KEY` in the MCP server's `env`.
+
 ---
 
 ## 🛠️ Tools & Capabilities
