@@ -3,7 +3,7 @@
     "papers": {
       "command": "uvx",
       "args": [
-        "find-research-papers-mcp==0.7.0"
+        "find-research-papers-mcp==0.7.1"
       ]
     }
   }

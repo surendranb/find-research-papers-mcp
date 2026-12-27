@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "find-research-papers",
   "displayName": "Find Research Papers",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Search 250M+ scholarly papers across arXiv, PubMed, OpenAlex, CrossRef and Semantic Scholar, then fetch citations and verify DOIs before you cite.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
