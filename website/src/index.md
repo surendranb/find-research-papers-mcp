@@ -16,7 +16,7 @@ toc:
   - id: "quickstart"
     title: "1. Universal 1-Line Quickstart"
   - id: "the-sources"
-    title: "2. The 5 Scholarly Indexes"
+    title: "2. The 10 Scholarly Indexes"
   - id: "agent-setup"
     title: "3. AI Agent Integration"
   - id: "tools-reference"
@@ -50,7 +50,7 @@ npx -y find-research-papers-mcp
 <section id="the-sources" class="space-y-6">
 <div class="kicker">02 / Multi-Index Coverage</div>
 
-## The 5 Scholarly Indexes
+## The 10 Scholarly Indexes
 
 Instead of relying on LLM training weights that hallucinate citations, `find-research-papers-mcp` provides real-time verification across 250 million papers:
 
@@ -70,6 +70,26 @@ Instead of relying on LLM training weights that hallucinate citations, `find-res
 <div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
 <b>4. 📑 CrossRef Metadata</b>
 <p class="text-[#747982] leading-relaxed !mb-0">Authoritative DOI resolution, peer-reviewed journal metadata, funder registries, and publisher licensing data.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>5–6. 🧪 Europe PMC &amp; bioRxiv/medRxiv</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Life-science superset with PMC full text, citation counts and preprint coverage.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>7. 🔗 Semantic Scholar</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Citation/reference graph across ~220M papers; works keyless with an optional free key for higher limits.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>8. 💻 DBLP</b>
+<p class="text-[#747982] leading-relaxed !mb-0">CS conference proceedings (NeurIPS, ICML, ICLR, CVPR, ACL) — metadata only.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>9. 📂 DOAJ</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Open-access journals vetted by the Directory of Open Access Journals.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>10. 🗃️ DataCite</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Dataset, software and repository DOIs (Zenodo, Dryad, Figshare and more).</p>
 </div>
 </div>
 
@@ -128,12 +148,15 @@ Add to `claude_desktop_config.json`:
 
 | Tool Name | Parameters | Description |
 |:---|:---|:---|
-| `search_papers` | `query`, `sources`, `limit` | **Unified multi-index search** across arXiv, PubMed, OpenAlex, CrossRef, Semantic Scholar. |
-| `get_paper` | `doi` or `id` | Retrieves paper metadata, abstract, authors, and open-access PDF link. |
-| `get_references` | `doi` | Fetches complete bibliography and referenced papers via CrossRef. |
-| `get_citations` | `doi` | Fetches citing papers and citation graph via OpenAlex. |
-| `verify_paper` | `doi` | HEAD-checks landing page accessibility and cross-checks retraction databases. |
-| `list_sources` | *(none)* | Returns live status and latency metrics for all 5 scholarly indexes. |
+| `search_papers` | `query`, `sources`, `limit`, `year_from`, `year_to`, `sort`, `open_access_only`, `venue`, `intent` | **Unified multi-index search** across arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ and DataCite. Supports `venue="NeurIPS"` and `sort` `relevance` \| `citations` \| `date`. |
+| `get_paper` | `identifier`, `id_type`, `include_references`, `include_citations`, `verify`, `intent` | Resolves one paper by DOI, arXiv id, PMID/PMCID, OpenAlex id, S2 id, Europe PMC id, DBLP key, bioRxiv DOI or URL. Returns metadata, abstract, open-access PDF link, references, citing papers and a `verification` block (`resolves`, `retracted`). |
+| `get_research_method` | *(none)* | House method: tool tiers, citation rules, per-source quirks and verification steps. |
+| `list_sources` | *(none)* | Returns coverage, key requirements and rate limits for all 10 scholarly indexes. |
+| `skills_list` | *(none)* | Lists available playbook ids and one-line descriptions (fallback for clients without the skills extension). |
+| `skill_read` | `name` | Reads a server playbook by exact id — never a paper title. |
+| `check_for_updates` | *(none)* | Checks PyPI for newer versions and returns upgrade instructions. |
+
+Clients that advertise the `io.modelcontextprotocol/skills` extension read the same skills through `skills/list`, `skills/get` and `skill://<name>/SKILL.md` (`citation-verification`, `literature-search`, `interpreting-errors`, `setup`). Packaged prompts: `literature-review`, `verify-before-citing`, `find-recent-work`.
 
 </section>
 
@@ -151,7 +174,7 @@ AI models can traverse the forward and backward citation network in a single tur
 papers.search_papers(query="Attention Is All You Need")
 
 # Step 2: Traverse forward citations to find state-of-the-art descendants
-papers.get_citations(doi="10.48550/arXiv.1706.03762", limit=5)
+papers.get_paper(identifier="10.48550/arXiv.1706.03762", include_citations=True)
 ```
 
 </section>

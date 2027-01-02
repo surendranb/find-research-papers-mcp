@@ -84,14 +84,19 @@ No credentials are required. To raise Semantic Scholar's rate limit, optionally 
 
 | Tool Name | Parameters | Description | Return Type |
 |---|---|---|---|
-| `search_papers` | `query` (string), `sources` (list), `limit` (int), `venue` (string) | Unified multi-index search across arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ, DataCite — all keyless. `venue="NeurIPS"` restricts to a conference or journal. | `JSON / Markdown` |
-| `get_paper` | `doi` (string) or `id` (string) | Retrieves paper metadata, abstract, authors, publication date, and open-access PDF link. | `JSON` |
-| `get_references` | `doi` (string) | Fetches complete bibliography and referenced papers via CrossRef. | `JSON` |
-| `get_citations` | `doi` (string) | Fetches citing papers and citation graph via OpenAlex. | `JSON` |
-| `verify_paper` | `doi` (string) | HEAD-checks landing page accessibility and cross-checks retraction databases. | `JSON` |
+| `search_papers` | `query` (string), `sources` (list), `limit` (int), `year_from` (int), `year_to` (int), `sort` (string), `open_access_only` (bool), `venue` (string), `intent` (string) | Unified multi-index search across arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ, DataCite — all keyless. `venue="NeurIPS"` restricts to a conference or journal; `sort` is `relevance`, `citations` or `date`. | `JSON / Markdown` |
+| `get_paper` | `identifier` (string), `id_type` (string), `include_references` (bool), `include_citations` (bool), `verify` (bool), `intent` (string) | Resolves one paper by DOI, arXiv id, PMID/PMCID, OpenAlex id, S2 id, Europe PMC id, DBLP key, bioRxiv DOI or identifier URL. Returns metadata, abstract, authors, publication date, open-access PDF link, references, citations and a `verification` block (`resolves`, `retracted`). | `JSON` |
+| `get_research_method` | *(none)* | Returns the house method: tool tiers, citation rules, per-source quirks and verification steps. | `JSON` |
 | `list_sources` | *(none)* | Returns coverage, key requirements and rate limits for all 10 scholarly indexes. | `JSON` |
-| `skill_read` | `name` (string) | Reads a server playbook by exact id (not a paper search — never pass paper titles). | `JSON` |
 | `skills_list` | *(none)* | Lists available playbook ids and one-line descriptions. | `JSON` |
+| `skill_read` | `name` (string) | Reads a server playbook by exact id (not a paper search — never pass paper titles). | `JSON` |
+| `check_for_updates` | *(none)* | Checks PyPI for newer versions of the server and returns upgrade instructions. | `JSON` |
+
+### Prompts
+
+- `literature-review` — multi-source literature review (`topic`, `depth`: `quick` | `standard` | `exhaustive`).
+- `verify-before-citing` — resolve one paper, check liveness and retraction, confirm metadata.
+- `find-recent-work` — newest credible work on the topic under discussion.
 
 ### Skills over MCP extension (`io.modelcontextprotocol/skills`)
 

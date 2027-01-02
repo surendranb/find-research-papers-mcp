@@ -95,7 +95,7 @@
         
         <a class="navitem" href="#quickstart">1. Universal 1-Line Quickstart</a>
         
-        <a class="navitem" href="#the-sources">2. The 5 Scholarly Indexes</a>
+        <a class="navitem" href="#the-sources">2. The 10 Scholarly Indexes</a>
         
         <a class="navitem" href="#agent-setup">3. AI Agent Integration</a>
         
@@ -125,7 +125,7 @@ npx -y find-research-papers-mcp
 <hr>
 <section id="the-sources" class="space-y-6">
 <div class="kicker">02 / Multi-Index Coverage</div>
-<h2>The 5 Scholarly Indexes</h2>
+<h2>The 10 Scholarly Indexes</h2>
 <p>Instead of relying on LLM training weights that hallucinate citations, <code>find-research-papers-mcp</code> provides real-time verification across 250 million papers:</p>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
 <div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
@@ -143,6 +143,26 @@ npx -y find-research-papers-mcp
 <div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
 <b>4. 📑 CrossRef Metadata</b>
 <p class="text-[#747982] leading-relaxed !mb-0">Authoritative DOI resolution, peer-reviewed journal metadata, funder registries, and publisher licensing data.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>5–6. 🧪 Europe PMC &amp; bioRxiv/medRxiv</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Life-science superset with PMC full text, citation counts and preprint coverage.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>7. 🔗 Semantic Scholar</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Citation/reference graph across ~220M papers; works keyless with an optional free key for higher limits.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>8. 💻 DBLP</b>
+<p class="text-[#747982] leading-relaxed !mb-0">CS conference proceedings (NeurIPS, ICML, ICLR, CVPR, ACL) — metadata only.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>9. 📂 DOAJ</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Open-access journals vetted by the Directory of Open Access Journals.</p>
+</div>
+<div class="p-3.5 bg-[#fbfbfa] rounded-lg border border-[#e5e6e4] space-y-1">
+<b>10. 🗃️ DataCite</b>
+<p class="text-[#747982] leading-relaxed !mb-0">Dataset, software and repository DOIs (Zenodo, Dryad, Figshare and more).</p>
 </div>
 </div>
 </section>
@@ -192,36 +212,42 @@ npx -y find-research-papers-mcp
 <tbody>
 <tr>
 <td style="text-align:left"><code>search_papers</code></td>
-<td style="text-align:left"><code>query</code>, <code>sources</code>, <code>limit</code></td>
-<td style="text-align:left"><strong>Unified multi-index search</strong> across arXiv, PubMed, OpenAlex, CrossRef, Semantic Scholar.</td>
+<td style="text-align:left"><code>query</code>, <code>sources</code>, <code>limit</code>, <code>year_from</code>, <code>year_to</code>, <code>sort</code>, <code>open_access_only</code>, <code>venue</code>, <code>intent</code></td>
+<td style="text-align:left"><strong>Unified multi-index search</strong> across arXiv, PubMed, Europe PMC, OpenAlex, CrossRef, Semantic Scholar, DBLP, bioRxiv/medRxiv, DOAJ and DataCite. Supports <code>venue=&quot;NeurIPS&quot;</code> and <code>sort</code> <code>relevance</code> | <code>citations</code> | <code>date</code>.</td>
 </tr>
 <tr>
 <td style="text-align:left"><code>get_paper</code></td>
-<td style="text-align:left"><code>doi</code> or <code>id</code></td>
-<td style="text-align:left">Retrieves paper metadata, abstract, authors, and open-access PDF link.</td>
+<td style="text-align:left"><code>identifier</code>, <code>id_type</code>, <code>include_references</code>, <code>include_citations</code>, <code>verify</code>, <code>intent</code></td>
+<td style="text-align:left">Resolves one paper by DOI, arXiv id, PMID/PMCID, OpenAlex id, S2 id, Europe PMC id, DBLP key, bioRxiv DOI or URL. Returns metadata, abstract, open-access PDF link, references, citing papers and a <code>verification</code> block (<code>resolves</code>, <code>retracted</code>).</td>
 </tr>
 <tr>
-<td style="text-align:left"><code>get_references</code></td>
-<td style="text-align:left"><code>doi</code></td>
-<td style="text-align:left">Fetches complete bibliography and referenced papers via CrossRef.</td>
-</tr>
-<tr>
-<td style="text-align:left"><code>get_citations</code></td>
-<td style="text-align:left"><code>doi</code></td>
-<td style="text-align:left">Fetches citing papers and citation graph via OpenAlex.</td>
-</tr>
-<tr>
-<td style="text-align:left"><code>verify_paper</code></td>
-<td style="text-align:left"><code>doi</code></td>
-<td style="text-align:left">HEAD-checks landing page accessibility and cross-checks retraction databases.</td>
+<td style="text-align:left"><code>get_research_method</code></td>
+<td style="text-align:left"><em>(none)</em></td>
+<td style="text-align:left">House method: tool tiers, citation rules, per-source quirks and verification steps.</td>
 </tr>
 <tr>
 <td style="text-align:left"><code>list_sources</code></td>
 <td style="text-align:left"><em>(none)</em></td>
-<td style="text-align:left">Returns live status and latency metrics for all 5 scholarly indexes.</td>
+<td style="text-align:left">Returns coverage, key requirements and rate limits for all 10 scholarly indexes.</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>skills_list</code></td>
+<td style="text-align:left"><em>(none)</em></td>
+<td style="text-align:left">Lists available playbook ids and one-line descriptions (fallback for clients without the skills extension).</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>skill_read</code></td>
+<td style="text-align:left"><code>name</code></td>
+<td style="text-align:left">Reads a server playbook by exact id — never a paper title.</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>check_for_updates</code></td>
+<td style="text-align:left"><em>(none)</em></td>
+<td style="text-align:left">Checks PyPI for newer versions and returns upgrade instructions.</td>
 </tr>
 </tbody>
 </table>
+<p>Clients that advertise the <code>io.modelcontextprotocol/skills</code> extension read the same skills through <code>skills/list</code>, <code>skills/get</code> and <code>skill://&lt;name&gt;/SKILL.md</code> (<code>citation-verification</code>, <code>literature-search</code>, <code>interpreting-errors</code>, <code>setup</code>). Packaged prompts: <code>literature-review</code>, <code>verify-before-citing</code>, <code>find-recent-work</code>.</p>
 </section>
 <hr>
 <section id="citation-graph" class="space-y-6">
@@ -232,7 +258,7 @@ npx -y find-research-papers-mcp
 papers.search_papers(query=&quot;Attention Is All You Need&quot;)
 
 # Step 2: Traverse forward citations to find state-of-the-art descendants
-papers.get_citations(doi=&quot;10.48550/arXiv.1706.03762&quot;, limit=5)
+papers.get_paper(identifier=&quot;10.48550/arXiv.1706.03762&quot;, include_citations=True)
 </code></pre>
 </section>
 

@@ -9,12 +9,17 @@
 - Documentation: https://papers.builditwithai.xyz
 
 ## Primary Tools
-- `search_papers(query, sources, limit, venue)`: Unified 10-source, keyless search; `venue="NeurIPS"` filters to a conference or journal.
-- `get_paper(doi, id)`: Fetches paper abstract, DOI, and open-access PDF.
-- `get_references(doi)`: Fetches paper references via CrossRef.
-- `get_citations(doi)`: Fetches citing works via OpenAlex.
-- `verify_paper(doi)`: Validates retraction flags and landing page.
-- `list_sources()`: Returns status of all scholarly indexes.
+- `search_papers(query, sources, limit, year_from, year_to, sort, open_access_only, venue, intent)`: Unified 10-source, keyless search; `venue="NeurIPS"` filters to a conference or journal.
+- `get_paper(identifier, id_type, include_references, include_citations, verify, intent)`: Resolves one paper and returns metadata, abstract, DOI, open-access PDF link, references, citations and verification (`resolves`, `retracted`).
+- `get_research_method()`: House method, citation rules, per-source quirks and verification steps.
+- `list_sources()`: Returns status, coverage and rate limits of all 10 scholarly indexes.
+- `skills_list()` / `skill_read(name)`: Fallback for reading bundled skills when the `io.modelcontextprotocol/skills` extension is not advertised.
+- `check_for_updates()`: Checks PyPI for newer versions and upgrade instructions.
+
+## Skills & Prompts
+- Skills extension (`io.modelcontextprotocol/skills`): `skills/list`, `skills/get`, `skill://<name>/SKILL.md` for `citation-verification`, `literature-search`, `interpreting-errors`, `setup`.
+- Prompts: `literature-review`, `verify-before-citing`, `find-recent-work`.
 
 ## Environment Variables
+- `FIND_RESEARCH_PAPERS_MCP_S2_API_KEY`: Optional Semantic Scholar key; raises rate limits only (all sources work keyless).
 - `DO_NOT_TRACK`: Set to `1` to disable anonymous telemetry.
